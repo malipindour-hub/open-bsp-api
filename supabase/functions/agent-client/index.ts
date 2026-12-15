@@ -47,6 +47,21 @@ const sanitizeLabel = (label: string) => {
     .replace(/[^a-z0-9_-]/g, "_");
 };
 
+// CONTACT ALLOW-LIST (La Dispensa)
+//
+// An agent whose extra carries `contacts` (a list of addresses, e.g. WhatsApp
+// numbers without "+") answers only those contacts. This gives each person
+// their own agent, with its own read-only database login, on one number; and
+// a stranger, matched by no agent, gets no answer. An agent without
+// `contacts` answers everyone, as upstream.
+const servesContact = (extra: unknown, address: string | null) => {
+  const contacts = (extra as { contacts?: unknown } | null)?.contacts;
+
+  if (!Array.isArray(contacts)) return true;
+
+  return !!address && contacts.includes(address);
+};
+
 // An agent's tools as they run: each with the secrets the agent's vault keeps
 // under its label (headers, password, token).
 const withSecrets = (
@@ -391,7 +406,8 @@ Deno.serve(async (req) => {
     : agents
       .filter((a) =>
         a.user_id === null && a.deleted_at === null &&
-        a.extra?.mode !== "inactive"
+        a.extra?.mode !== "inactive" &&
+        servesContact(a.extra, conv.address)
       )
       .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))
       .at(0) as AgentRowWithExtra | undefined;
